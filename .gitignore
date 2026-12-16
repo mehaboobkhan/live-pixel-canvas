@@ -1,0 +1,4 @@
+.venv/
+__pycache__/
+*.pyc
+canvas_state*.json

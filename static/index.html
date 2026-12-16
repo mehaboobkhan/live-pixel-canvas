@@ -1,0 +1,1679 @@
+<!DOCTYPE html>
+<html lang="en" class="bg-[#07090f]">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="theme-color" content="#07090f">
+<meta name="description" content="Live Office Pixel Canvas — the team's collaborative pixel arena.">
+<title>Pixel Office — Live Canvas</title>
+<link rel="icon" href="data:,">
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  html, body { height: 100%; }
+  body {
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    overflow: hidden; overscroll-behavior: none;
+    -webkit-user-select: none; user-select: none;
+  }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+  ::selection { background: #29b6f6; color: #07090f; }
+
+  /* stage */
+  #stageCanvas { cursor: crosshair; touch-action: none; image-rendering: pixelated; }
+  #stageWrap.dragging #stageCanvas { cursor: grabbing; }
+  .panel-pop {
+    background: rgba(13, 17, 27, 0.82);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    box-shadow: 0 10px 40px rgba(0,0,0,0.45);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+  }
+
+  /* banner prompt rotation */
+  #promptText, #promptEmoji { transition: opacity .45s ease, transform .45s ease; }
+  .prompt-swap { opacity: 0; transform: translateY(-6px); }
+
+  /* live cursors */
+  .cursor-dot {
+    position: absolute; pointer-events: none; will-change: transform, opacity;
+    display: flex; flex-direction: column; align-items: center;
+    width: 14px; height: 14px; margin-left: -7px; margin-top: -7px;
+    z-index: 30;
+  }
+  .cursor-dot::before {
+    content: ""; width: 11px; height: 11px; border-radius: 9999px;
+    background: currentColor;
+    box-shadow: 0 0 0 2px rgba(7, 9, 15, .85), 0 0 10px currentColor;
+  }
+  .cursor-label {
+    margin-top: 3px; padding: 2px 7px; border-radius: 9999px; white-space: nowrap;
+    background: rgba(7, 9, 15, .8); border: 1px solid rgba(255,255,255,.14);
+    font-size: 10.5px; line-height: 15px; font-weight: 600; letter-spacing: .01em;
+    color: #e8ecf4;
+  }
+  /* breakroom chat */
+  #chatPanel {
+    position: fixed; right: 16px; bottom: 16px; z-index: 75;
+    width: min(320px, 84vw); display: flex; flex-direction: column; overflow: hidden;
+    background: rgba(13, 17, 27, .93); border: 1px solid rgba(255,255,255,.1);
+    border-radius: 16px; box-shadow: 0 24px 60px rgba(0,0,0,.55);
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    animation: chatIn .22s cubic-bezier(.2,1.4,.4,1);
+  }
+  @keyframes chatIn { from { transform: translateY(14px); opacity: 0; } to { transform: none; opacity: 1; } }
+  #chatHead { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid rgba(255,255,255,.08); font-weight: 800; font-size: 13px; }
+  #chatLog { flex: 1; overflow-y: auto; padding: 10px 12px; display: flex; flex-direction: column; gap: 9px; min-height: 100px; max-height: 42vh; }
+  .chat-msg { font-size: 12px; line-height: 1.45; word-break: break-word; }
+  .chat-msg .who { display: flex; align-items: center; gap: 6px; font-size: 10.5px; font-weight: 700; }
+  .chat-msg .chat-time { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: rgba(255,255,255,.35); font-size: 9.5px; }
+  .chat-msg .chat-text { color: #dbe6f6; }
+  #chatForm { display: flex; gap: 6px; padding: 10px 12px; border-top: 1px solid rgba(255,255,255,.08); }
+  #chatInput { flex: 1; background: rgba(0,0,0,.35); border: 1px solid rgba(255,255,255,.1); border-radius: 10px; padding: 7px 10px; font-size: 12.5px; outline: none; color: inherit; }
+  #chatInput:focus { border-color: #29b6f6; }
+  #chatSend { width: 34px; border-radius: 10px; background: #29b6f6; color: #06121f; font-weight: 800; }
+  #chatSend:hover { background: #57c8f7; }
+  #chatFab {
+    position: fixed; right: 16px; bottom: 16px; z-index: 74; display: flex; align-items: center; gap: 8px;
+    padding: 10px 16px; border-radius: 9999px; font-size: 12.5px; font-weight: 700; color: #e8ecf4;
+    background: rgba(13, 17, 27, .9); border: 1px solid rgba(255,255,255,.12);
+    box-shadow: 0 14px 44px rgba(0,0,0,.5); transition: transform .12s ease, border-color .12s ease;
+  }
+  #chatFab:hover { transform: translateY(-2px); border-color: rgba(41,182,246,.5); }
+  .chat-unread { background: #ff3b30; color: #fff; font-size: 10px; font-weight: 800; border-radius: 9999px; padding: 1px 7px; }
+
+  /* rotating poll bar bits */
+  .poll-arrow { width: 20px; height: 20px; display: grid; place-items: center; border-radius: 9999px; color: #9fb3d0; transition: background .12s ease, color .12s ease; }
+  .poll-arrow:hover { background: rgba(255,255,255,.1); color: #fff; }
+  #pollLiveRow, #pollNone { display: flex; }
+  #pollLiveRow:not(.on), #pollNone:not(.on) { display: none; }
+  .poll-prog { width: 60px; height: 3px; border-radius: 99px; background: rgba(255,255,255,.12); overflow: hidden; }
+  .poll-prog > * { display: block; height: 100%; width: 0%; background: #29b6f6; border-radius: 99px; }
+
+  /* poll cards + option rows in the "All Polls" drawer */
+  .poll-card { border: 1px solid rgba(255,255,255,.08); border-radius: 14px; padding: 12px 14px; background: rgba(255,255,255,.03); }
+  .pl-opt {
+    position: relative; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    width: 100%; margin-top: 6px; padding: 8px 12px; border-radius: 10px; text-align: left;
+    border: 1px solid rgba(255,255,255,.08); background: rgba(255,255,255,.03); cursor: pointer; overflow: hidden;
+  }
+  .pl-opt:hover { background: rgba(255,255,255,.07); }
+  .pl-opt.mine { border-color: rgba(41,182,246,.55); }
+  .pl-opt .pl-fill {
+    position: absolute; left: 0; top: 0; bottom: 0; width: 0%; pointer-events: none;
+    background: linear-gradient(90deg, rgba(41,182,246,.22), rgba(41,182,246,.04));
+    transition: width .55s cubic-bezier(.2,.8,.3,1);
+  }
+  .pl-opt .pl-label { position: relative; z-index: 1; font-size: 12.5px; font-weight: 600; color: #dfe5f0; }
+  .pl-opt .pl-right { position: relative; z-index: 1; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 10.5px; color: #7dd3f7; }
+
+  /* office notice board — compact sticky-note strip beneath the header */
+  #noticeWrap { position: relative; }
+  #noticeStrip { background: linear-gradient(180deg, #171310, #100b08); border-bottom: 1px solid rgba(255,255,255,.06); }
+  #noticeCards { display: flex; align-items: stretch; gap: 10px; overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; }
+  #noticeCards::-webkit-scrollbar { height: 5px; }
+  #noticeCards::-webkit-scrollbar-thumb { background: rgba(255,255,255,.14); border-radius: 3px; }
+  .nsc { flex: 0 0 auto; width: 224px; max-width: 72vw; border-radius: 7px 12px 9px 11px; padding: 9px 11px 7px;
+    position: relative; box-shadow: 0 4px 14px rgba(0,0,0,.45);
+    transform: rotate(var(--tilt, 0deg)); transition: transform .12s ease; }
+  .nsc:hover { transform: rotate(0deg) scale(1.03); }
+  .nsc .nsc-title { display: flex; align-items: flex-start; gap: 5px; font-weight: 800; font-size: 11.5px; }
+  .nsc .nsc-title span:first-child { flex: none; font-size: 11px; }
+  .nsc .nsc-title span:last-child { word-break: break-word; }
+  .nsc .nsc-body { font-size: 10.5px; line-height: 1.4; margin-top: 3px; opacity: .8; word-break: break-word;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .nsc .nsc-meta { display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    margin-top: 7px; padding-top: 5px; border-top: 1px solid rgba(0,0,0,.15); font-size: 9.5px; }
+  .nsc .nsc-who { display: flex; align-items: center; gap: 5px; font-weight: 700; overflow: hidden; }
+  .nsc-who .nb-time { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; opacity: .55; }
+  .sc-like { display: flex; align-items: center; gap: 3px; font-size: 10px; font-weight: 800;
+    border-radius: 9999px; padding: 1px 7px; background: rgba(0,0,0,.07); transition: background .1s ease, transform .1s ease; }
+  .sc-like:hover { background: rgba(0,0,0,.16); transform: scale(1.06); }
+  .sc-like.mine { box-shadow: inset 0 0 0 1.5px rgba(0,0,0,.45); }
+  .nb-yellow { background: #ffe26e; color: #3c2c00; }
+  .nb-blue   { background: #b9e5ff; color: #102a44; }
+  .nb-pink   { background: #ffd3e4; color: #4a0d29; }
+  .nb-green  { background: #b9f2ba; color: #0f2f12; }
+  .nb-sw { width: 20px; height: 20px; border-radius: 7px; border: 2px solid transparent;
+    transition: transform .1s ease, border-color .12s ease; }
+  .nb-sw.sel { border-color: #fff; transform: scale(1.12); }
+  #noticePop { position: absolute; top: calc(100% + 6px); left: 14px; z-index: 55; width: min(344px, 92vw); }
+  @keyframes nsc-pop { from { transform: translateY(-4px) scale(.94); opacity: 0; } to { transform: none; opacity: 1; } }
+  .nsc-fresh { animation: nsc-pop .45s cubic-bezier(.2,1.4,.4,1); }
+
+  /* floating emoji reactions */
+  .reaction-float {
+    position: absolute; pointer-events: none; z-index: 35; font-size: 26px; line-height: 1;
+    text-shadow: 0 2px 10px rgba(0,0,0,.55);
+    animation: rise 2s cubic-bezier(.3,.7,.4,1) forwards;
+  }
+  @keyframes rise {
+    0%   { opacity: 0; transform: translate(-50%,-50%) scale(.3) rotate(-10deg); }
+    14%  { opacity: 1; transform: translate(-50%,-70%) scale(1.18) rotate(5deg); }
+    70%  { opacity: 1; transform: translate(-50%,-210%) scale(1); }
+    100% { opacity: 0; transform: translate(-50%,-300%) scale(.8); }
+  }
+  .reaction-btn {
+    display: flex; align-items: center; justify-content: center; height: 40px;
+    border-radius: 10px; font-size: 18px;
+    border: 1px solid rgba(255,255,255,.1); background: rgba(255,255,255,.04);
+    transition: transform .12s ease, background .12s ease;
+  }
+  .reaction-btn:hover { transform: translateY(-2px) scale(1.08); background: rgba(255,255,255,.09); }
+  .reaction-btn:active { transform: scale(.88); }
+
+  /* live office poll pills */
+  .poll-opt {
+    position: relative; display: inline-flex; align-items: center; gap: 6px;
+    padding: 3px 10px; border-radius: 9999px; cursor: pointer; overflow: hidden;
+    border: 1px solid rgba(255,255,255,.12); background: rgba(255,255,255,.04);
+    font-size: 10.5px; font-weight: 600; color: #dfe5f0; line-height: 15px;
+    transition: transform .12s ease, background .12s ease, border-color .12s ease;
+  }
+  .poll-opt:hover { background: rgba(255,255,255,.09); transform: translateY(-1px); }
+  .poll-opt .poll-fill {
+    position: absolute; left: 0; top: 0; bottom: 0; border-radius: 9999px;
+    background: linear-gradient(90deg, rgba(41,182,246,.24), rgba(41,182,246,.07));
+    width: 0%; transition: width .55s cubic-bezier(.2,.8,.3,1); pointer-events: none;
+  }
+  .poll-opt .poll-label, .poll-opt .poll-n, .poll-opt .poll-pct { position: relative; z-index: 1; }
+  .poll-opt .poll-label { max-width: 96px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .poll-opt .poll-n { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: #7dd3f7; }
+  .poll-opt .poll-pct { font-size: 9px; color: rgba(255,255,255,.5); }
+  .poll-opt.mine { border-color: #29b6f6; box-shadow: 0 0 0 1px rgba(41,182,246,.35); }
+  #btnNewPoll:disabled { opacity: .38; cursor: not-allowed; }
+
+  /* tooltip */
+  #tip {
+    position: absolute; pointer-events: none; z-index: 40; display: none;
+    padding: 6px 9px; border-radius: 10px; font-size: 11.5px; line-height: 1.45;
+    background: rgba(7, 9, 15, .92); border: 1px solid rgba(255,255,255,.12);
+    box-shadow: 0 6px 22px rgba(0,0,0,.55); max-width: 240px;
+  }
+  #tip .swatch { display: inline-block; width: 9px; height: 9px; border-radius: 3px; margin-right: 6px; vertical-align: 1px; }
+
+  /* palette */
+  .sw { position: relative; border-radius: 8px; transition: transform .12s ease, box-shadow .12s ease; }
+  .sw:hover { transform: translateY(-1px); }
+  .sw.sel { transform: translateY(-2px); box-shadow: 0 0 0 2px #f4f6fb, 0 0 14px rgba(255,255,255,.35); }
+  .sw.kbd::after {
+    content: attr(data-k); position: absolute; right: 4px; bottom: 2px; font-size: 9px;
+    font-weight: 700; color: rgba(255,255,255,.55); text-shadow: 0 1px 2px rgba(0,0,0,.8);
+  }
+
+  /* stamps */
+  .stamp-btn { border: 1px solid rgba(255,255,255,.1); background: rgba(255,255,255,.04); border-radius: 10px; }
+  .stamp-btn.sel { border-color: #ffd60a; box-shadow: 0 0 0 1px #ffd60a55, 0 0 14px #ffd60a33; }
+  .stamp-btn:disabled { opacity: .38; }
+  .stamp-btn canvas { image-rendering: pixelated; }
+
+  /* modals */
+  .modal-bg { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center;
+    background: rgba(5, 7, 12, .6); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+  .modal-card {
+    background: linear-gradient(180deg, #11162a, #0c1120);
+    border: 1px solid rgba(255,255,255,.1);
+    box-shadow: 0 30px 90px rgba(0,0,0,.65);
+    animation: popin .22s cubic-bezier(.2,1.4,.4,1);
+  }
+  @keyframes popin { from { transform: translateY(12px) scale(.97); opacity: 0; } to { transform: none; opacity: 1; } }
+
+  /* dept chooser */
+  .dept-btn { border: 1px solid rgba(255,255,255,.12); background: rgba(255,255,255,.03); }
+  .dept-btn.sel { background: color-mix(in srgb, currentColor 18%, transparent); border-color: currentColor; }
+
+  /* toasts */
+  #toasts { position: fixed; right: 16px; bottom: 16px; z-index: 80; display: flex; flex-direction: column; gap: 8px; align-items: flex-end; }
+  .toast {
+    padding: 9px 14px; border-radius: 12px; font-size: 12.5px; max-width: 320px;
+    background: rgba(13, 17, 27, .93); border: 1px solid rgba(255,255,255,.12);
+    box-shadow: 0 12px 40px rgba(0,0,0,.5); animation: slidein .25s ease, fadeout .3s ease 2.3s forwards;
+  }
+  @keyframes slidein { from { transform: translateX(30px); opacity: 0; } }
+  @keyframes fadeout { to { opacity: 0; transform: translateY(-4px); } }
+
+  /* cooldown bar */
+  #cdWrap { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 35; display: none; }
+
+  /* range input */
+  input[type=range] { accent-color: #29b6f6; }
+
+  /* scrollbars */
+  ::-webkit-scrollbar { width: 9px; height: 9px; }
+  ::-webkit-scrollbar-thumb { background: #2b3a52; border-radius: 99px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+
+  .pulse { animation: pulse 2s infinite; }
+  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: .35; } }
+  .shake { animation: shake .35s ease; }
+  @keyframes shake { 0%,100% { transform: translateX(0); } 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
+  @media (max-width: 900px) {
+    #layout { flex-direction: column; }
+    #sidePanel { width: 100% !important; border-left: 0; border-top: 1px solid rgba(255,255,255,.08); }
+    #stageWrap { min-height: 52vh; }
+  }
+</style>
+</head>
+<body class="text-slate-200 h-screen flex flex-col">
+
+  <!-- ══ rotating prompt banner ══ -->
+  <div class="flex items-center gap-3 px-4 h-9 bg-black/50 border-b border-white/5 text-[12.5px] text-slate-300/90 shrink-0">
+    <span id="promptEmoji" class="text-base leading-none">🎨</span>
+    <div class="flex items-center gap-2 overflow-hidden">
+      <span class="text-[10px] font-bold uppercase tracking-[.16em] text-[#29b6f6]/90 shrink-0">Daily Prompt</span>
+      <span id="promptText" class="font-semibold truncate">Loading today's mischief…</span>
+    </div>
+    <div id="pollWrap" class="ml-auto flex items-center gap-2 shrink-0 max-w-[64vw] overflow-x-auto">
+      <span id="pollNone" title="Polls are created here, live" class="items-center text-[11px] text-slate-500 whitespace-nowrap">💬 No polls yet — someone start the vibe shift</span>
+      <div id="pollLiveRow" class="items-center gap-1.5 shrink-0">
+        <span id="pollCount" class="mono text-[10px] font-bold px-2 py-[1px] rounded-full bg-[#29b6f6]/15 text-[#7dd3f7] border border-[#29b6f6]/25 shrink-0">1/1</span>
+        <button id="pollPrev" title="Previous poll" class="poll-arrow">‹</button>
+        <span id="pollQ" class="text-[11px] font-bold uppercase tracking-[.14em] text-[#29b6f6]/90 truncate shrink-0" title=""></span>
+        <div id="pollOpts" class="flex items-center gap-1.5 shrink-0"></div>
+        <button id="pollNext" title="Next poll" class="poll-arrow">›</button>
+        <span id="pollProg" class="poll-prog shrink-0" title="Auto-rotates every 15s"><span id="pollProgFill"></span></span>
+      </div>
+      <button id="btnAllPolls" title="Browse every poll" class="hidden px-2 py-[3px] rounded-full text-[11.5px] font-semibold text-slate-300 bg-white/5 hover:bg-white/10 border border-white/10 transition shrink-0">All Polls (<span id="pollNum">0</span>)</button>
+      <button id="btnNewPoll" title="Create a poll for everyone" class="flex items-center gap-1 px-2 py-[3px] rounded-full text-[11.5px] font-semibold text-[#06121f] bg-[#29b6f6] hover:bg-[#57c8f7] border border-[#29b6f6] transition shrink-0">+ Create Poll</button>
+    </div>
+    <span id="promptDots" class="mono text-[10px] text-slate-500 whitespace-nowrap"></span>
+  </div>
+
+  <!-- ══ topbar ══ -->
+  <header class="flex items-center gap-2 px-4 py-2 bg-[#0b0f18]/90 border-b border-white/5 shrink-0">
+    <div class="flex items-center gap-2 pr-2">
+      <div class="w-7 h-7 rounded-lg grid place-items-center text-lg bg-[#151c30] border border-white/10">🖌️</div>
+      <div class="leading-tight">
+        <div class="font-extrabold text-[14.5px] tracking-tight">Pixel Office</div>
+        <div class="text-[9.5px] text-slate-500 uppercase tracking-[.18em] font-semibold">live canvas</div>
+      </div>
+    </div>
+
+    <div id="meChip" class="hidden md:flex items-center gap-2 ml-3 pl-3 border-l border-white/10">
+      <span id="meDot" class="w-2.5 h-2.5 rounded-full"></span>
+      <span id="meNick" class="font-semibold text-[13px] max-w-[170px] truncate">…</span>
+      <span id="meDept" class="text-[10px] font-bold uppercase tracking-wider px-2 py-[2px] rounded-full"></span>
+      <button id="editMe" title="Edit handle & department" class="text-slate-400 hover:text-white transition text-xs">✎</button>
+    </div>
+
+    <div class="flex-1"></div>
+
+    <div class="panel-pop rounded-full px-3 py-1.5 flex items-center gap-2 text-[12.5px] font-medium">
+      <span class="w-2 h-2 rounded-full bg-[#7edb00] pulse"></span>
+      <span id="usersCount" class="mono">1</span> online
+      <span class="text-slate-600">·</span>
+      <span id="pixelsCount" class="mono">0</span> pixels
+    </div>
+    <button id="btnNotices" title="Show / hide the pinned notices strip" class="px-2.5 py-[5px] rounded-full text-[11.5px] font-semibold text-slate-300 bg-white/5 hover:bg-white/10 border border-white/10 transition shrink-0">📌 Notice Board (<span id="noticeNum">0</span>)</button>
+    <button id="btnChat" title="Breakroom chat — press Enter" class="w-9 h-9 rounded-lg grid place-items-center text-lg panel-pop hover:bg-white/10 transition relative">💬<span id="chatHeadBadge" class="chat-unread hidden mono absolute -top-1 -right-1"></span></button>
+    <button id="btnReplay" title="Time-lapse replay" class="w-9 h-9 rounded-lg grid place-items-center text-lg panel-pop hover:bg-white/10 transition">🎞️</button>
+    <button id="btnDownload" title="Download PNG (8x crisp)" class="w-9 h-9 rounded-lg grid place-items-center text-lg panel-pop hover:bg-white/10 transition">💾</button>
+    <button id="btnMute" title="Toggle sound" class="w-9 h-9 rounded-lg grid place-items-center text-lg panel-pop hover:bg-white/10 transition">🔊</button>
+  </header>
+
+  <!-- ══ pinned notices strip (always on screen, 1-click hide) ══ -->
+  <div id="noticeWrap" class="shrink-0">
+    <div id="noticeStrip" class="flex items-center gap-3 px-4 py-2">
+      <span class="text-[9.5px] font-bold uppercase tracking-[.16em] text-slate-400 shrink-0" title="Sticky notes pinned by the team — newest first">📌 Pinned Notices</span>
+      <div id="noticeCards" class="flex-1 min-w-0"></div>
+      <span id="noticeStripEmpty" class="flex-1 min-w-0 text-[11.5px] text-slate-500 truncate" style="display:none;">No notices pinned yet — be the first!</span>
+      <button id="btnNewNotice" title="Post a sticky note to the board" class="px-2.5 py-[5px] rounded-full text-[11.5px] font-semibold text-[#06121f] bg-[#29b6f6] hover:bg-[#57c8f7] border border-[#29b6f6] transition shrink-0">+ Post Notice</button>
+      <button id="btnHideNotices" title="Hide the notices for a full-screen canvas" class="px-2.5 py-[5px] rounded-full text-[11.5px] font-semibold text-slate-300 bg-white/5 hover:bg-white/10 border border-white/10 transition shrink-0">Hide Notices ✕</button>
+    </div>
+    <div id="noticeCollapsed" class="px-4 py-1.5" style="display:none;">
+      <button id="btnShowNotices" title="Show the pinned notices" class="px-2.5 py-[5px] rounded-full text-[11.5px] font-semibold text-slate-300 bg-white/5 hover:bg-white/10 border border-white/10 transition">📌 Show Notices (<span id="noticeNumColl">0</span>)</button>
+    </div>
+
+    <!-- compact post-notice popover, anchored under the strip -->
+    <div id="noticePop" class="modal-card rounded-2xl p-3.5" style="display:none;">
+      <div class="flex items-center justify-between">
+        <h3 class="font-extrabold tracking-tight text-[14.5px]">📌 Post a Notice</h3>
+        <button id="noticePopClose" class="w-7 h-7 rounded-lg panel-pop hover:bg-white/10 transition">✕</button>
+      </div>
+      <div class="flex items-end gap-1.5 mt-3">
+        <input id="noticeTitle" maxlength="50" class="flex-1 bg-black/40 border border-white/10 rounded-xl px-3 py-2 text-sm outline-none focus:border-[#29b6f6] transition" placeholder="Notice title… (50 chars)">
+        <div id="noticeColors" class="flex gap-1.5 pb-1.5"></div>
+      </div>
+      <textarea id="noticeBody" maxlength="180" rows="2" class="mt-2 w-full bg-black/40 border border-white/10 rounded-xl px-3 py-2 text-[12.5px] outline-none focus:border-[#29b6f6] transition resize-none" placeholder="Add details (180 chars)…"></textarea>
+      <div class="mt-3 flex items-center justify-between">
+        <span class="text-[9.5px] text-slate-500">Anyone can pin — the oldest note rolls off after 30.</span>
+        <button id="noticePost" class="px-4 py-2 rounded-xl bg-[#29b6f6] hover:bg-[#57c8f7] text-[#06121f] font-extrabold text-[12.5px] tracking-wide transition active:scale-[.98]">📌 Post</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══ main layout ══ -->
+  <main id="layout" class="flex-1 flex min-h-0">
+    <section id="stageWrap" class="flex-1 relative overflow-hidden bg-[#0a0d16]">
+      <canvas id="stageCanvas" class="absolute inset-0 w-full h-full"></canvas>
+      <div id="cursorLayer" class="absolute inset-0 pointer-events-none overflow-hidden"></div>
+      <div id="tip"></div>
+
+      <div class="absolute left-3 top-3 panel-pop rounded-full px-3 py-1.5 text-[11.5px] mono text-slate-300">
+        <span id="coordHud">—, —</span> <span class="text-slate-600">·</span> <span id="zoomHud">100%</span>
+      </div>
+
+      <div class="absolute right-3 top-3 flex flex-col gap-1.5">
+        <button id="zoomIn" class="w-9 h-9 rounded-lg grid place-items-center panel-pop hover:bg-white/10 transition font-bold">+</button>
+        <button id="zoomOut" class="w-9 h-9 rounded-lg grid place-items-center panel-pop hover:bg-white/10 transition font-bold">−</button>
+        <button id="zoomFit" title="Fit to screen" class="w-9 h-9 rounded-lg grid place-items-center panel-pop hover:bg-white/10 transition text-sm">⛶</button>
+      </div>
+
+      <div id="cdWrap">
+        <div class="panel-pop rounded-full py-1.5 px-1.5">
+          <div class="w-[220px] h-[5px] rounded-full bg-white/10 overflow-hidden">
+            <div id="cdBar" class="h-full w-full rounded-full bg-[#29b6f6]" style="transform-origin:left center;"></div>
+          </div>
+          <div id="cdText" class="text-[10.5px] text-center mt-1 mono text-slate-400">stamp ready</div>
+        </div>
+      </div>
+
+      <div id="stampHint" class="hidden absolute left-3 bottom-3 panel-pop rounded-full px-3 py-1.5 text-[11.5px] text-[#ffd60a]">
+        Stamp armed — click the canvas
+      </div>
+    </section>
+
+    <!-- ══ side panel ══ -->
+    <aside id="sidePanel" class="w-[292px] shrink-0 bg-[#0b0f18]/95 border-l border-white/5 overflow-y-auto flex flex-col">
+      <div class="p-4 space-y-5">
+        <div>
+          <h3 class="text-[10.5px] font-bold uppercase tracking-[.18em] text-slate-400 mb-2">Palette <span class="text-slate-600 normal-case tracking-normal font-normal">· keys 1-9/0</span></h3>
+          <div id="palette" class="grid grid-cols-8 gap-1.5"></div>
+        </div>
+        <div>
+          <h3 class="text-[10.5px] font-bold uppercase tracking-[.18em] text-slate-400 mb-2">1-Click Stamps <span class="text-slate-600 normal-case tracking-normal font-normal">· 10s cooldown</span></h3>
+          <div id="stamps" class="grid grid-cols-5 gap-1.5"></div>
+        </div>
+        <div>
+          <h3 class="text-[10.5px] font-bold uppercase tracking-[.18em] text-slate-400 mb-2">Quick Reactions <span class="text-slate-600 normal-case tracking-normal font-normal">· no cooldown</span></h3>
+          <div id="reactions" class="grid grid-cols-5 gap-1.5"></div>
+          <p class="text-[10px] text-slate-600 mt-1.5 leading-snug">Tap to float a reaction where your cursor hovers.</p>
+        <div>
+          <h3 class="text-[10.5px] font-bold uppercase tracking-[.18em] text-slate-400 mb-2">Vibe Check</h3>
+          <div class="panel-pop rounded-xl p-3 text-[12px] leading-relaxed text-slate-300 space-y-1">
+            <div class="flex justify-between"><span class="text-slate-500">Canvas</span><span id="statPixels" class="mono">0 / 16,384</span></div>
+            <div class="flex justify-between"><span class="text-slate-500">Events</span><span id="statEvents" class="mono">0</span></div>
+            <div class="flex justify-between"><span class="text-slate-500">Legends today</span><span id="statArtists" class="mono">—</span></div>
+            <div class="pt-1 text-[10.5px] text-slate-500 leading-snug border-t border-white/5">Scroll to zoom · drag to pan · right-click to eyedrop 🔍</div>
+          </div>
+        </div>
+        <div class="text-[10.5px] text-slate-600 leading-relaxed">
+          Reset the board: <span class="mono text-slate-500">POST /api/reset?key=hackathon123</span>
+          <div class="mt-1">Developer shortcut: append <span class="mono">?demo=true</span> to the URL to bypass the stamp cooldown.</div>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <!-- ══ entry modal ══ -->
+  <div id="entryModal" class="modal-bg">
+    <div class="modal-card rounded-2xl w-[min(430px,92vw)] p-6">
+      <div class="text-center">
+        <div class="text-4xl">🖌️</div>
+        <h2 class="mt-2 text-xl font-extrabold tracking-tight">Pick your pixel handle</h2>
+        <p class="text-[12.5px] text-slate-400 mt-1">Join the team's live 128×128 canvas. No pixel cooldown — paint as smooth as you like.</p>
+      </div>
+      <label class="block mt-5 text-[11px] font-bold uppercase tracking-[.16em] text-slate-400">Nickname</label>
+      <div class="mt-1.5 flex gap-2">
+        <input id="nickInput" maxlength="20" class="flex-1 bg-black/40 border border-white/10 rounded-xl px-3 py-2 text-sm outline-none focus:border-[#29b6f6] transition" placeholder="Pixel Ninja">
+        <button id="diceBtn" title="Randomize" class="w-10 rounded-xl panel-pop hover:bg-white/10 transition text-lg">🎲</button>
+      </div>
+      <label class="block mt-4 text-[11px] font-bold uppercase tracking-[.16em] text-slate-400">Department badge</label>
+      <div id="deptGrid" class="mt-1.5 grid grid-cols-3 gap-2"></div>
+      <button id="joinBtn" class="mt-5 w-full py-2.5 rounded-xl bg-[#29b6f6] hover:bg-[#57c8f7] text-[#06121f] font-extrabold text-sm tracking-wide transition active:scale-[.98]">Start Painting</button>
+      <p id="demoBadge" class="hidden mt-3 text-center text-[11px] text-[#ffd60a] mono">demo mode — cooldowns bypassed</p>
+    </div>
+  </div>
+
+  <!-- ══ replay modal ══ -->
+  <div id="replayModal" class="modal-bg" style="display:none;">
+    <div class="modal-card rounded-2xl w-[min(560px,94vw)] p-5">
+      <div class="flex items-center justify-between">
+        <h2 class="font-extrabold tracking-tight">🎞️ Time-lapse Replay</h2>
+        <button id="replayClose" class="w-8 h-8 rounded-lg panel-pop hover:bg-white/10 transition">✕</button>
+      </div>
+      <canvas id="replayCanvas" width="512" height="512" class="mt-3 w-full rounded-xl border border-white/10 bg-black" style="image-rendering: pixelated;"></canvas>
+      <div class="mt-3 flex items-center gap-2">
+        <button id="replayPlay" class="w-9 h-9 rounded-lg panel-pop hover:bg-white/10 transition font-bold">⏸</button>
+        <button id="replayRestart" class="w-9 h-9 rounded-lg panel-pop hover:bg-white/10 transition">↺</button>
+        <input id="replayProgress" type="range" min="0" max="1000" value="0" class="flex-1">
+        <select id="replaySpeed" class="mono bg-black/40 border border-white/10 rounded-lg px-2 py-1.5 text-xs outline-none">
+          <option value="0.5">0.5x</option>
+          <option value="1">1x</option>
+          <option value="2" selected>2x</option>
+          <option value="4">4x</option>
+          <option value="8">8x</option>
+          <option value="16">16x</option>
+        </select>
+      </div>
+      <div class="mt-2 flex justify-between text-[11px] mono text-slate-400">
+        <span id="replayLabel">Loading history…</span>
+        <span id="replayClock"></span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══ new poll modal ══ -->
+  <div id="pollModal" class="modal-bg" style="display:none;">
+    <div class="modal-card rounded-2xl w-[min(430px,92vw)] p-5">
+      <div class="flex items-center justify-between">
+        <h2 class="font-extrabold tracking-tight">📊 Create a Poll</h2>
+        <button id="pollClose" class="w-8 h-8 rounded-lg panel-pop hover:bg-white/10 transition">✕</button>
+      </div>
+      <label class="block mt-4 text-[11px] font-bold uppercase tracking-[.16em] text-slate-400">Question</label>
+      <input id="pollQuestionInput" maxlength="60" class="w-full mt-1.5 bg-black/40 border border-white/10 rounded-xl px-3 py-2 text-sm outline-none focus:border-[#29b6f6] transition" placeholder="Best office tonic?">
+      <label class="block mt-3 text-[11px] font-bold uppercase tracking-[.16em] text-slate-400">Options <span class="text-slate-600 normal-case tracking-normal font-normal">(2–4)</span></label>
+      <div id="pollOptionInputs" class="mt-1.5 space-y-1.5"></div>
+      <div class="mt-2 flex gap-2 text-[11.5px] font-semibold text-slate-300">
+        <button id="pollAddOpt" class="px-2.5 py-1 rounded-lg panel-pop hover:bg-white/10 transition">+ Add option</button>
+        <button id="pollDelOpt" class="px-2.5 py-1 rounded-lg panel-pop hover:bg-white/10 transition">− Remove option</button>
+      </div>
+      <button id="pollLaunch" class="mt-5 w-full py-2.5 rounded-xl bg-[#29b6f6] hover:bg-[#57c8f7] text-[#06121f] font-extrabold text-sm tracking-wide transition active:scale-[.98]">🚀 Create for everyone</button>
+      <p class="mt-2 text-center text-[10.5px] text-slate-500">Anyone can create a poll — it rotates for the whole team.</p>
+    </div>
+  </div>
+
+  <!-- ══ all polls drawer ══ -->
+  <div id="allPollsModal" class="modal-bg" style="display:none;">
+    <div class="modal-card rounded-2xl w-[min(660px,94vw)] p-5 flex flex-col" style="max-height:78vh;">
+      <div class="flex items-center justify-between">
+        <h2 class="font-extrabold tracking-tight">📊 All Office Polls</h2>
+        <button id="allPollsClose" class="w-8 h-8 rounded-lg panel-pop hover:bg-white/10 transition">✕</button>
+      </div>
+      <p class="text-[11px] text-slate-500 mt-1">Browse every poll created by the team — click any option to vote (one vote per poll, live counts).</p>
+      <div id="allPollsList" class="mt-3 space-y-3 overflow-y-auto pr-1"></div>
+      <p id="allPollsEmpty" class="mt-3 text-center text-[12.5px] text-slate-500">No polls yet — create the first one! 🎉</p>
+    </div>
+  </div>
+
+  <!-- ══ breakroom chat ══ -->
+  <div id="chatPanel" style="display:none;">
+    <div id="chatHead">
+      <span>💬 Breakroom</span>
+      <span class="flex-1"></span>
+      <button id="chatMin" title="Minimize" class="w-6 h-6 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 transition">▾</button>
+      <button id="chatClose" title="Close" class="w-6 h-6 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 transition">✕</button>
+    </div>
+    <div id="chatLog"></div>
+    <form id="chatForm" onsubmit="return false;">
+      <input id="chatInput" maxlength="200" placeholder="Breakroom vibes… (200 chars)" autocomplete="off">
+      <button id="chatSend" title="Send (Enter)">↑</button>
+    </form>
+  </div>
+  <button id="chatFab" style="display:none;">💬 Breakroom<span id="chatFabBadge" class="chat-unread" style="display:none;"></span></button>
+
+  <div id="toasts"></div>
+
+<script>
+'use strict';
+
+/* ══════════ config & state ══════════ */
+const E = (id) => document.getElementById(id);
+
+const DEPTS = {
+  Engineering: { color: '#29b6f6', emoji: '💡' },
+  Design:      { color: '#e6398f', emoji: '🎨' },
+  Product:     { color: '#00c2c0', emoji: '🚀' },
+  Ops:         { color: '#ff9500', emoji: '🛠️' },
+  Sales:       { color: '#00a651', emoji: '📈' },
+};
+const DEMO_MODE = new URLSearchParams(location.search).has('demo');
+
+const REACTS = ['🔥', '❤️', '😂', '👏', '☕'];
+const NOTICE_COLORS = ['yellow', 'blue', 'pink', 'green'];
+const STAMP_LABELS = { coffee: '☕ Coffee', duck: '🦆 Duck', fire: '🔥 Fire', heart: '❤ Heart', rocket: '🚀 Rocket' };
+const POLL_ROTATE_MS = 15000;        // top-bar rotation cadence
+const POLL_CREATE_LOCK_MS = 10000;   // client mirror of the server's per-user spacing
+const CHAT_MAX_LEN = 200;
+
+const DEFAULT_PALETTE = ['#0f0f12','#ffffff','#ff3b30','#ff9500','#ffd60a','#7fdb00','#00a651','#00c2c0',
+                         '#29b6f6','#1e6fd9','#1b2c5a','#8e6ed8','#e6398f','#ff7aa2','#8d6e4b','#8a8f98'];
+
+const S = {
+  size: 128, palette: DEFAULT_PALETTE, rgb: DEFAULT_PALETTE.map(hexRGB), stamps: null,
+  id: null, nick: '', dept: 'Engineering', joined: false, demo: DEMO_MODE,
+  color: 4, stampArm: null, ghost: null,
+  cdStamp: 0, cdMs: { stamp: 10000 },
+  attrs: new Map(), artists: new Set(),
+  reactions: REACTS.slice(),
+  polls: [], pollIdx: 0, myVotes: {}, pollRotateStart: 0,
+  chatOn: false, unread: 0,
+  notices: [], myNoticeLikes: {}, noticeColor: 'yellow', noticesHidden: false,
+  users: 1, pixels: 0, events: 0,
+  muted: localStorage.getItem('pc_muted') === '1',
+  ws: null, wantClose: false,
+};
+
+function hexRGB(hex) {
+  return [parseInt(hex.slice(1,3),16), parseInt(hex.slice(3,5),16), parseInt(hex.slice(5,7),16)];
+}
+
+/* ══════════ canvas plumbing ══════════ */
+const stage  = E('stageWrap');
+const canvas = E('stageCanvas');
+const ctx    = canvas.getContext('2d', { desynchronized: true });
+
+const buf = document.createElement('canvas');          // 128x128 offscreen pixel buffer
+buf.width = buf.height = S.size;
+const bufCtx = buf.getContext('2d');
+let bufImg = mkImage();
+
+const view = { x: 0, y: 0, s: 8 };
+let viewW = 0, viewH = 0, dpr = 1;
+
+function mkImage() { return bufCtx.createImageData(S.size, S.size); }
+
+function resizeCanvas() {
+  const r = stage.getBoundingClientRect();
+  dpr = Math.min(2, window.devicePixelRatio || 1);
+  viewW = r.width; viewH = r.height;
+  canvas.width = Math.round(r.width * dpr);
+  canvas.height = Math.round(r.height * dpr);
+}
+
+function fitView() {
+  view.s = Math.max(1.2, Math.min((Math.min(viewW, viewH) - 56) / S.size, 60));
+  view.x = (viewW - S.size * view.s) / 2;
+  view.y = (viewH - S.size * view.s) / 2;
+  hudZoom();
+}
+
+const s2w = (sx, sy) => [(sx - view.x) / view.s, (sy - view.y) / view.s];
+const w2s = (wx, wy) => [wx * view.s + view.x, wy * view.s + view.y];
+
+function setBufCell(x, y, idx) {
+  const o = (y * 128 + x) * 4, [r, g, b] = S.rgb[idx];
+  bufImg.data[o] = r; bufImg.data[o+1] = g; bufImg.data[o+2] = b; bufImg.data[o+3] = 255;
+}
+function clearBuf() { bufImg = mkImage(); }
+
+function applyPixelEvent(ev) {
+  const x = ev.x | 0, y = ev.y | 0;
+  if (x < 0 || y < 0 || x >= 128 || y >= 128) return;
+  setBufCell(x, y, ev.color);
+  S.attrs.set(x + ',' + y, { a: ev.author, d: ev.dept, t: ev.t });
+  S.artists.add(ev.author);
+  S.pixels++; S.events++;
+}
+
+/* ══════════ render loop ══════════ */
+function frame() {
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.fillStyle = '#0a0d16';
+  ctx.fillRect(0, 0, viewW, viewH);
+
+  bufCtx.putImageData(bufImg, 0, 0);
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(buf, 0, 0, S.size, S.size, view.x, view.y, S.size * view.s, S.size * view.s);
+
+  // canvas frame
+  ctx.strokeStyle = 'rgba(255,255,255,.28)';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(view.x - 2, view.y - 2, S.size * view.s + 4, S.size * view.s + 4);
+
+  // pixel grid when zoomed in
+  if (view.s >= 9) {
+    ctx.strokeStyle = 'rgba(255,255,255,.05)';
+    ctx.beginPath();
+    for (let i = 0; i <= S.size; i++) {
+      const px = Math.round(view.x + i * view.s) + .5, py = Math.round(view.y + i * view.s) + .5;
+      ctx.moveTo(px, view.y); ctx.lineTo(px, view.y + S.size * view.s);
+      ctx.moveTo(view.x, py); ctx.lineTo(view.x + S.size * view.s, py);
+    }
+    ctx.stroke();
+  }
+
+  // ghost stamp preview
+  if (S.stampArm && S.ghost && S.stamps) {
+    const rows = S.stamps[S.stampArm];
+    for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
+      const ch = rows[dy + 2][dx + 2];
+      if (ch === '.') continue;
+      const x = (Math.floor(S.ghost.x) + dx), y = (Math.floor(S.ghost.y) + dy);
+      if (x < 0 || y < 0 || x >= 128 || y >= 128) continue;
+      const [r, g, b] = S.rgb[parseInt(ch, 16)];
+      ctx.fillStyle = `rgba(${r},${g},${b},.55)`;
+      ctx.fillRect(view.x + x * view.s, view.y + y * view.s, view.s, view.s);
+    }
+  }
+  tickCursors();
+  requestAnimationFrame(frame);
+}
+
+/* ══════════ live cursor layer ══════════ */
+const layer = E('cursorLayer');
+const cursors = new Map(); // id → {el, label, x, y, tx, ty, ts}
+
+function cursorMetaUpdate(ev) {
+  const c = cursors.get(ev.id);
+  const d = DEPTS[ev.dept] || { color: '#8a8f98', emoji: '*' };
+  if (c) { c.el.style.color = d.color; c.label.textContent = ev.nickname + (d.emoji ? ' ' + d.emoji : ''); }
+}
+
+function ensureCursor(id, nickname, dept, x, y) {
+  // create a cursor entry for a user who hasn't moved yet
+  let c = cursors.get(id);
+  if (!c) {
+    const d = DEPTS[dept] || { color: '#8a8f98', emoji: '*' };
+    const el = document.createElement('div');
+    el.className = 'cursor-dot';
+    el.style.color = d.color;
+    const label = document.createElement('div');
+    label.className = 'cursor-label';
+    label.textContent = (nickname || 'colleague') + ' ' + d.emoji;
+    el.appendChild(label);
+    layer.appendChild(el);
+    c = { el, label, x: x, y: y, tx: x, ty: y, ts: performance.now() };
+    cursors.set(id, c);
+  }
+  return c;
+}
+function cursorEvent(ev) {
+  if (!ev.id || ev.id === S.id) return;
+  if (ev.x === null || ev.x === undefined) { const c = cursors.get(ev.id); if (c) { c.el.remove(); cursors.delete(ev.id); } return; }
+  const c = ensureCursor(ev.id, ev.nickname, ev.dept, ev.x, ev.y);
+  c.tx = ev.x; c.ty = ev.y; c.ts = performance.now();
+}
+
+function tickCursors() {
+  const now = performance.now();
+  for (const [id, c] of [...cursors]) {
+    c.x += (c.tx - c.x) * 0.3; c.y += (c.ty - c.y) * 0.3;
+    const [sx, sy] = w2s(c.x, c.y);
+    c.el.style.transform = `translate(${sx.toFixed(1)}px,${sy.toFixed(1)}px)`;
+    const age = now - c.ts;
+    c.el.style.opacity = age > 15000 ? 0 : age > 4000 ? 1 - (age - 4000) / 6000 : 1;
+    if (age > 16000) { c.el.remove(); cursors.delete(id); }
+  }
+}
+
+/* ══════════ floating emoji reactions ══════════ */
+function spawnReaction(emoji, wx, wy) {
+  if (typeof wx !== 'number' || typeof wy !== 'number') return;
+  const [sx, sy] = w2s(wx, wy);
+  const el = document.createElement('div');
+  el.className = 'reaction-float';
+  el.textContent = emoji;
+  el.style.left = sx.toFixed(1) + 'px';
+  el.style.top = sy.toFixed(1) + 'px';
+  layer.appendChild(el);
+  setTimeout(() => el.remove(), 2100);
+}
+function sendReaction(emoji) {
+  if (!S.joined || !S.ws || S.ws.readyState !== 1) return;
+  let wx = 64, wy = 64;
+  if (S.ghost && Number.isFinite(S.ghost.x)) {
+    wx = Math.min(128, Math.max(0, S.ghost.x));
+    wy = Math.min(128, Math.max(0, S.ghost.y));
+  }
+  if (wsSend({ type: 'reaction', emoji, x: +(wx.toFixed(2)), y: +(wy.toFixed(2)) })) SFX.react();
+}
+function buildReactionsUI() {
+  const wrap = E('reactions'); wrap.innerHTML = '';
+  (S.reactions || REACTS).forEach(emoji => {
+    const b = document.createElement('button');
+    b.className = 'reaction-btn';
+    b.textContent = emoji;
+    b.title = 'Float a ' + emoji + ' reaction where your cursor is (no cooldown)';
+    b.onclick = () => sendReaction(emoji);
+    wrap.appendChild(b);
+  });
+}
+
+/* ══════════ breakroom chat ══════════ */
+function chatBadgeText() { return S.unread > 0 ? (S.unread > 99 ? '99+' : String(S.unread)) : ''; }
+function updateChatBadge() {
+  const n = chatBadgeText();
+  const fab = E('chatFabBadge'), head = E('chatHeadBadge');
+  fab.textContent = n; fab.style.display = n ? '' : 'none';
+  head.textContent = n; head.classList.toggle('hidden', !n);
+}
+function scrollChat() {
+  const log = E('chatLog');
+  log.scrollTop = log.scrollHeight;
+}
+function fmtChatTime(ts) {
+  return new Date(ts || Date.now()).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+}
+function mkChatMsg(ev) {
+  const d = DEPTS[ev.dept] || { color: '#8a8f98', emoji: '*' };
+  const row = document.createElement('div');
+  row.className = 'chat-msg';
+  const who = document.createElement('div');
+  who.className = 'who';
+  const nick = document.createElement('span');
+  nick.style.color = d.color;
+  nick.textContent = '@' + (ev.nickname || 'anon') + ' ' + d.emoji;
+  const t = document.createElement('span');
+  t.className = 'chat-time';
+  t.textContent = fmtChatTime(ev.timestamp);
+  who.appendChild(nick); who.appendChild(t);
+  const text = document.createElement('div');
+  text.className = 'chat-text';
+  text.innerHTML = ev.text;          // server HTML-escapes the payload, so this is safe
+  row.appendChild(who); row.appendChild(text);
+  return row;
+}
+function chatEvent(ev) {
+  if (!ev.text && !ev.nickname) return;
+  E('chatLog').appendChild(mkChatMsg(ev));
+  if (S.chatOn) scrollChat();
+  else { S.unread++; updateChatBadge(); }
+}
+function toggleChat(open) {
+  if (open === undefined) open = !S.chatOn;
+  S.chatOn = open;
+  E('chatPanel').style.display = open ? '' : 'none';
+  E('chatFab').style.display = open ? 'none' : '';
+  if (open) {
+    S.unread = 0; updateChatBadge(); scrollChat();
+    E('chatInput').focus();
+  }
+}
+function sendChatLine() {
+  if (!S.joined) return;
+  const input = E('chatInput');
+  const text = input.value.trim().slice(0, CHAT_MAX_LEN);
+  if (!text) return;
+  if (!S.ws || S.ws.readyState !== 1) { toast('Not connected yet', 'error'); return; }
+  if (wsSend({ type: 'chat_message', text })) {
+    input.value = '';
+    SFX.say();
+  }
+}
+E('btnChat').onclick = () => toggleChat();
+E('chatClose').onclick = () => toggleChat(false);
+E('chatMin').onclick = () => toggleChat(false);
+E('chatFab').onclick = () => toggleChat(true);
+E('chatSend').onclick = sendChatLine;
+E('chatInput').addEventListener('keydown', e => {
+  if (e.key === 'Enter') sendChatLine();
+  if (e.key === 'Escape') toggleChat(false);
+});
+
+/* ══════════ office polls — rotating bar + browse drawer ══════════ */
+function pollTotal(poll) { return poll.options.reduce((a, o) => a + (o.votes || 0), 0); }
+function pctFor(o, total) { return total ? Math.round(100 * o.votes / total) : 0; }
+
+function mkPillOption(poll, o, total) {
+  const pct = pctFor(o, total);
+  const b = document.createElement('button');
+  b.className = 'poll-opt' + (S.myVotes[poll.id] === o.id ? ' mine' : '');
+  b.title = 'Vote: ' + o.label;
+  const fill = document.createElement('span'); fill.className = 'poll-fill';
+  const lbl = document.createElement('span'); lbl.className = 'poll-label'; lbl.textContent = o.label;
+  const n = document.createElement('span'); n.className = 'poll-n'; n.textContent = o.votes;
+  const pc = document.createElement('span'); pc.className = 'poll-pct'; pc.textContent = pct + '%';
+  b.appendChild(fill); b.appendChild(lbl); b.appendChild(n); b.appendChild(pc);
+  b.onclick = () => sendPollVote(poll, o.id);
+  requestAnimationFrame(() => { fill.style.width = pct + '%'; });
+  return b;
+}
+function renderTopPoll() {
+  const list = S.polls;
+  E('pollNum').textContent = list.length;
+  E('btnAllPolls').style.display = list.length ? '' : 'none';
+  E('pollNone').classList.toggle('on', !list.length);
+  E('pollLiveRow').classList.toggle('on', !!list.length);
+  E('pollProgFill').style.width = '0%';
+  if (!list.length) return;
+  if (S.pollIdx >= list.length) S.pollIdx = 0;
+  const poll = list[S.pollIdx];
+  E('pollCount').textContent = (S.pollIdx + 1) + '/' + list.length;
+  E('pollQ').textContent = poll.question;
+  E('pollQ').title = poll.question;
+  const wrap = E('pollOpts'); wrap.innerHTML = '';
+  const total = pollTotal(poll);
+  poll.options.forEach(o => wrap.appendChild(mkPillOption(poll, o, total)));
+}
+function rotatePoll(step) {
+  const n = S.polls.length;
+  if (!n) return;
+  S.pollIdx = ((S.pollIdx + step) % n + n) % n;
+  S.pollRotateStart = performance.now();
+  renderTopPoll();
+  SFX.click();
+}
+E('pollPrev').onclick = () => rotatePoll(-1);
+E('pollNext').onclick = () => rotatePoll(1);
+setInterval(() => {                                  // auto-rotate + progress bar
+  if (!S.polls.length) return;
+  const k = (performance.now() - S.pollRotateStart) / POLL_ROTATE_MS;
+  if (S.polls.length > 1 && k >= 1) rotatePoll(1);
+  E('pollProgFill').style.width = (Math.min(1, k) * 100).toFixed(1) + '%';
+}, 250);
+
+function refreshPoll(poll) {
+  renderTopPoll();
+  if (E('allPollsModal').style.display !== 'none') {
+    const card = document.querySelector('[data-poll="' + poll.id + '"]');
+    if (card) card.replaceWith(mkPollCard(poll));
+  }
+}
+function pollEventCreated(ev) {
+  if (!ev.poll || !ev.poll.id) return;
+  if (!S.polls.some(p => p.id === ev.poll.id)) {
+    S.polls.push(ev.poll);
+    toast('New poll: "' + ev.poll.question + '" 📊', 'ok');
+    S.pollIdx = S.polls.length - 1;                  // bring it on screen right away
+    S.pollRotateStart = performance.now();
+  } else {
+    S.polls = S.polls.map(p => p.id === ev.poll.id ? ev.poll : p);
+  }
+  renderTopPoll(); renderAllPollsIfOpen();
+}
+function pollEventUpdate(ev) {
+  if (!ev.poll || !ev.poll.id) return;
+  S.polls = S.polls.map(p => p.id === ev.poll.id ? ev.poll : p);
+  refreshPoll(ev.poll);
+}
+function pollsEventState(ev) {
+  S.polls = (ev.polls || []).slice();
+  S.myVotes = {}; S.pollIdx = 0;
+  S.pollRotateStart = performance.now();
+  renderTopPoll(); renderAllPollsIfOpen();
+}
+function sendPollVote(poll, optionId) {
+  if (!S.joined || !S.ws || S.ws.readyState !== 1) return;
+  if (S.myVotes[poll.id] === optionId) return;
+  if (wsSend({ type: 'poll_vote', pollId: poll.id, optionId })) {
+    S.myVotes[poll.id] = optionId;
+    SFX.vote();
+    const tally = S.polls.find(p => p.id === poll.id) || poll;
+    refreshPoll(tally);
+  }
+}
+renderTopPoll();
+
+/* poll cards + "All Polls" drawer */
+function mkPollCard(poll) {
+  const total = pollTotal(poll);
+  const card = document.createElement('div');
+  card.className = 'poll-card';
+  card.dataset.poll = poll.id;
+  const head = document.createElement('div');
+  head.className = 'flex items-center justify-between gap-2';
+  const q = document.createElement('span');
+  q.className = 'font-bold text-[12.5px] text-slate-200';
+  q.textContent = poll.question;
+  const tot = document.createElement('span');
+  tot.className = 'mono text-[10.5px] text-slate-500 shrink-0';
+  tot.textContent = total + (total === 1 ? ' vote' : ' votes');
+  head.appendChild(q); head.appendChild(tot);
+  card.appendChild(head);
+  poll.options.forEach(o => {
+    const pct = pctFor(o, total);
+    const b = document.createElement('button');
+    b.className = 'pl-opt' + (S.myVotes[poll.id] === o.id ? ' mine' : '');
+    const fill = document.createElement('span'); fill.className = 'pl-fill';
+    const lbl = document.createElement('span'); lbl.className = 'pl-label'; lbl.textContent = o.label;
+    const right = document.createElement('span'); right.className = 'pl-right'; right.textContent = o.votes + ' · ' + pct + '%';
+    b.appendChild(fill); b.appendChild(lbl); b.appendChild(right);
+    b.title = 'Vote: ' + o.label;
+    b.onclick = () => sendPollVote(poll, o.id);
+    card.appendChild(b);
+    requestAnimationFrame(() => { fill.style.width = pct + '%'; });
+  });
+  return card;
+}
+function renderAllPolls() {
+  const wrap = E('allPollsList'); wrap.innerHTML = '';
+  const empty = E('allPollsEmpty');
+  if (!S.polls.length) { empty.classList.remove('hidden'); return; }
+  empty.classList.add('hidden');
+  S.polls.forEach(p => wrap.appendChild(mkPollCard(p)));
+}
+function renderAllPollsIfOpen() {
+  if (E('allPollsModal').style.display !== 'none') renderAllPolls();
+}
+function openAllPolls() {
+  renderAllPolls();
+  E('allPollsModal').style.display = '';
+  SFX.click();
+}
+E('btnAllPolls').onclick = openAllPolls;
+E('allPollsClose').onclick = () => { E('allPollsModal').style.display = 'none'; };
+
+/* poll composer — anyone can create a poll for everyone */
+let pollCreateLockUntil = 0;
+function canCreatePollNow() { return S.demo || Date.now() >= pollCreateLockUntil; }
+function lockNewPollBtn() {
+  if (S.demo) return;
+  pollCreateLockUntil = Date.now() + POLL_CREATE_LOCK_MS;
+  const b = E('btnNewPoll');
+  b.disabled = true;
+  const iv = setInterval(() => {
+    const rem = Math.ceil((pollCreateLockUntil - Date.now()) / 1000);
+    if (rem <= 0) { clearInterval(iv); b.disabled = false; b.textContent = '+ Create Poll'; return; }
+    b.textContent = '📊 ' + rem + 's';
+  }, 1000);
+}
+function pollOptionRow(val) {
+  const inp = document.createElement('input');
+  inp.className = 'w-full bg-black/40 border border-white/10 rounded-xl px-3 py-1.5 text-[12.5px] outline-none focus:border-[#29b6f6] transition';
+  inp.placeholder = 'Option…';
+  inp.maxLength = 24;
+  inp.value = val || '';
+  return inp;
+}
+function setPollOptions(labels) {
+  const wrap = E('pollOptionInputs'); wrap.innerHTML = '';
+  (labels || ['', '']).forEach(l => wrap.appendChild(pollOptionRow(l)));
+}
+function openPollModal() {
+  if (!S.joined) return;
+  E('pollQuestionInput').value = '';
+  setPollOptions(['', '']);
+  E('pollModal').style.display = '';
+  SFX.click();
+}
+function closePollModal() { E('pollModal').style.display = 'none'; }
+function launchPoll() {
+  if (!canCreatePollNow()) { toast('A poll was just created — wait ' + Math.ceil((pollCreateLockUntil - Date.now()) / 1000) + 's ⏳', 'error'); return; }
+  const q = E('pollQuestionInput').value.trim().slice(0, 60);
+  const opts = [...E('pollOptionInputs').querySelectorAll('input')].map(i => i.value.trim()).filter(Boolean);
+  if (!q || opts.length < 2) { toast('Need a question and at least 2 options', 'error'); return; }
+  if (opts.length > 4) opts.length = 4;
+  if (wsSend({ type: 'create_poll', question: q, options: opts })) {
+    closePollModal();
+    lockNewPollBtn();
+    toast('Poll created — it\'s now rotating for everyone 📊', 'ok');
+  }
+}
+E('btnNewPoll').onclick = openPollModal;
+E('pollClose').onclick = closePollModal;
+E('pollAddOpt').onclick = () => { if (E('pollOptionInputs').childElementCount < 4) E('pollOptionInputs').appendChild(pollOptionRow('')); };
+E('pollDelOpt').onclick = () => { if (E('pollOptionInputs').childElementCount > 2) E('pollOptionInputs').lastElementChild.remove(); };
+E('pollLaunch').onclick = launchPoll;
+
+/* ══════════ office notice board — on-screen strip ══════════ */
+function mkNoticeCard(n) {
+  const color = NOTICE_COLORS.includes(n.color) ? n.color : 'yellow';
+  const card = document.createElement('div');
+  card.className = 'nsc nb-' + color;
+  card.dataset.id = n.id;
+  card.style.setProperty('--tilt', ((Math.random() * 4 - 2).toFixed(1)) + 'deg');
+  const title = document.createElement('div'); title.className = 'nsc-title';
+  const pin = document.createElement('span'); pin.textContent = '📌';
+  const txt = document.createElement('span');
+  txt.innerHTML = n.title;                            // server HTML-escapes the payload, so this is safe
+  title.appendChild(pin); title.appendChild(txt);
+  const body = document.createElement('div'); body.className = 'nsc-body';
+  body.innerHTML = n.body || '';
+  const d = DEPTS[n.dept] || { color: '#8a8f98', emoji: '*' };
+  const meta = document.createElement('div'); meta.className = 'nsc-meta';
+  const who = document.createElement('span'); who.className = 'nsc-who';
+  const nick = document.createElement('span');
+  nick.textContent = '@' + (n.author || 'anon') + ' ' + d.emoji;
+  nick.style.color = d.color;
+  const t = document.createElement('span'); t.className = 'nb-time';
+  t.textContent = fmtChatTime(n.timestamp);
+  who.appendChild(nick); who.appendChild(t);
+  const like = document.createElement('button');
+  like.className = 'sc-like' + (S.myNoticeLikes[n.id] ? ' mine' : '');
+  like.title = 'Thumbs up';
+  like.textContent = '👍 ' + n.likes;
+  like.onclick = () => sendLikeNotice(n.id);
+  meta.appendChild(who); meta.appendChild(like);
+  card.appendChild(title); card.appendChild(body); card.appendChild(meta);
+  return card;
+}
+function renderNotices() {
+  E('noticeNum').textContent = S.notices.length;
+  E('noticeNumColl').textContent = S.notices.length;
+  const wrap = E('noticeCards');
+  wrap.innerHTML = '';
+  const empty = E('noticeStripEmpty');
+  if (!S.notices.length) { empty.style.display = ''; return; }
+  empty.style.display = 'none';
+  // newest first so the freshest notes sit on the left of the strip
+  S.notices.slice().reverse().forEach(n => wrap.appendChild(mkNoticeCard(n)));
+}
+function noticesEventUpdate(ev) {
+  const prev = new Set(S.notices.map(n => n.id));
+  S.notices = (ev.notices || []).slice();
+  renderNotices();
+  const fresh = S.notices.find(n => !prev.has(n.id));
+  if (fresh && !S.noticesHidden) {
+    const card = E('noticeCards').querySelector('[data-id="' + fresh.id + '"]');
+    if (card) { card.classList.remove('nsc-fresh'); void card.offsetWidth; card.classList.add('nsc-fresh'); }
+  }
+}
+function setNoticesHidden(h) {
+  S.noticesHidden = h;
+  E('noticeStrip').style.display = h ? 'none' : '';
+  E('noticeCollapsed').style.display = h ? '' : 'none';
+  if (h) toggleNoticePop(false);
+  try { localStorage.setItem('pixcHideNotices', h ? '1' : '0'); } catch (_e) {}
+}
+function toggleNoticePop(force) {
+  const pop = E('noticePop');
+  const show = force === undefined ? pop.style.display === 'none' : !!force;
+  pop.style.display = show ? '' : 'none';
+  if (show) { buildNoticeColorUI(); setTimeout(() => E('noticeTitle').focus(), 40); }
+}
+function buildNoticeColorUI() {
+  const wrap = E('noticeColors'); wrap.innerHTML = '';
+  NOTICE_COLORS.forEach(c => {
+    const b = document.createElement('button');
+    b.className = 'nb-sw nb-' + c + (S.noticeColor === c ? ' sel' : '');
+    b.title = c[0].toUpperCase() + c.slice(1);
+    b.onclick = () => { S.noticeColor = c; buildNoticeColorUI(); SFX.pick(); };
+    wrap.appendChild(b);
+  });
+}
+function sendNotice() {
+  if (!S.joined) return;
+  const tEl = E('noticeTitle'), bEl = E('noticeBody');
+  const title = tEl.value.trim().slice(0, 50);
+  const body = bEl.value.trim().slice(0, 180);
+  if (!title) { toast('Give the notice a title', 'error'); return; }
+  if (!S.ws || S.ws.readyState !== 1) { toast('Not connected yet', 'error'); return; }
+  if (wsSend({ type: 'create_notice', title, body, color: S.noticeColor })) {
+    tEl.value = ''; bEl.value = '';
+    toggleNoticePop(false);
+    toast('Notice pinned to the board 📌', 'ok');
+  }
+}
+function sendLikeNotice(id) {
+  if (!S.joined || !S.ws || S.ws.readyState !== 1) return;
+  if (S.myNoticeLikes[id]) return;
+  S.myNoticeLikes[id] = true;
+  wsSend({ type: 'like_notice', id });
+  SFX.vote();
+}
+E('btnNotices').onclick = () => setNoticesHidden(!S.noticesHidden);
+E('btnHideNotices').onclick = () => { setNoticesHidden(true); SFX.click(); };
+E('btnShowNotices').onclick = () => { setNoticesHidden(false); SFX.click(); };
+E('btnNewNotice').onclick = () => toggleNoticePop();
+E('noticePopClose').onclick = () => toggleNoticePop(false);
+E('noticePost').onclick = sendNotice;
+E('noticeTitle').addEventListener('keydown', e => {
+  if (e.key === 'Enter') { e.preventDefault(); sendNotice(); }
+});
+window.addEventListener('keydown', e => {
+  if (e.key === 'Escape') toggleNoticePop(false);
+});
+document.addEventListener('click', e => {
+  const pop = E('noticePop');
+  if (pop.style.display === 'none') return;
+  if (pop.contains(e.target) || E('btnNewNotice').contains(e.target)) return;
+  toggleNoticePop(false);                             // click outside the composer closes it
+});
+buildNoticeColorUI();
+try { if (localStorage.getItem('pixcHideNotices') === '1') setNoticesHidden(true); } catch (_e) {}
+
+/* ══════════ websocket ══════════ */
+function wsURL() {
+  const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+  const p = new URLSearchParams({ nick: S.nick || '', dept: S.dept || '' });
+  if (S.demo) p.set('demo', 'true');
+  return proto + '://' + location.host + '/ws?' + p.toString();
+}
+
+let retryDelay = 700;
+function connect() {
+  try { S.ws = new WebSocket(wsURL()); } catch (err) { toast('Websocket error: ' + err.message, 'error'); return; }
+  S.ws.onopen = () => { retryDelay = 700; S.wantClose = false; };
+  S.ws.onmessage = (ea) => {
+    let msg;
+    try { msg = JSON.parse(ea.data); } catch { return; }
+    if (msg.type === 'init')      { applyInit(msg); }
+    else if (msg.type === 'sync') { for (const ev of msg.events) applyEvent(ev); }
+    else if (msg.type === 'cooldown') { applyServerCooldown(msg); }
+  };
+  S.ws.onclose = () => {
+    if (S.wantClose) return;
+    setTimeout(connect, retryDelay);
+    retryDelay = Math.min(retryDelay * 1.7, 8000);
+  };
+}
+
+function applyEvent(ev) {
+  switch (ev.type) {
+    case 'pixel': applyPixelEvent(ev); break;
+    case 'cursor': cursorEvent(ev); break;
+    case 'reaction': spawnReaction(ev.emoji, ev.x, ev.y); break;
+    case 'poll_created': pollEventCreated(ev); break;
+    case 'poll_update': pollEventUpdate(ev); break;
+    case 'polls_state': pollsEventState(ev); break;
+    case 'notices_update': noticesEventUpdate(ev); break;
+    case 'chat_message': chatEvent(ev); break;
+    case 'stats': S.users = ev.users; S.pixels = ev.pixels; updateStats(); break;
+    case 'leave': { const c = cursors.get(ev.id); if (c) { c.el.remove(); cursors.delete(ev.id); } break; }
+    case 'meta': cursorMetaUpdate(ev); break;
+    case 'reset':
+      clearBuf(); S.attrs.clear(); S.artists.clear(); S.pixels = 0; S.events = 0;
+      updateStats(); toast('Canvas was reset by an admin 🧹', 'info');
+      break;
+    default: break;
+  }
+}
+
+function applyInit(m) {
+  S.id = m.id; S.size = m.size;
+  S.palette = m.palette || DEFAULT_PALETTE;
+  S.rgb = S.palette.map(hexRGB);
+  S.stamps = m.stamps;
+  S.nick = m.nickname; S.dept = m.dept;
+  S.cdMs.stamp = (m.stampCooldown || 10) * 1000;
+  S.users = m.users;
+  S.events = m.historyEvents || 0;
+  S.reactions = (m.reactions && m.reactions.length) ? m.reactions : REACTS.slice();
+  S.polls = (m.polls || []).slice();
+  S.pollIdx = 0; S.myVotes = {};
+  S.pollRotateStart = performance.now();
+  const log = E('chatLog'); log.innerHTML = '';
+  (m.chatHistory || []).forEach(ev => log.appendChild(mkChatMsg(ev)));
+  S.notices = (m.notices || []).slice();
+  S.myNoticeLikes = {};
+  renderTopPoll();
+  renderNotices();
+  clearBuf(); S.attrs.clear(); S.artists.clear(); S.pixels = 0;
+  for (const rec of m.pixels) {
+    const [x, y, c, a, d, t] = rec;
+    setBufCell(x, y, c);
+    S.attrs.set(x + ',' + y, { a, d, t });
+    S.artists.add(a);
+    S.pixels++;
+  }
+  buildPaletteUI(); buildStampUI(); buildReactionsUI(); updateMEChip(); updateStats();
+}
+
+function wsSend(obj) { if (S.ws && S.ws.readyState === 1) { S.ws.send(JSON.stringify(obj)); return true; } return false; }
+
+/* ══════════ toasts & hud helpers ══════════ */
+function toast(msg, kind = 'info') {
+  const t = document.createElement('div');
+  t.className = 'toast';
+  t.textContent = msg;
+  if (kind === 'error') t.style.borderColor = 'rgba(255,59,48,.6)';
+  if (kind === 'ok') t.style.borderColor = 'rgba(126,219,0,.55)';
+  E('toasts').appendChild(t);
+  setTimeout(() => t.remove(), 2700);
+}
+function hudZoom() { E('zoomHud').textContent = Math.round(view.s / 8 * 100) + '%'; }
+function updateStats() {
+  E('usersCount').textContent = S.users;
+  E('pixelsCount').textContent = S.pixels;
+  E('statPixels').textContent = S.pixels + ' / 16,384';
+  E('statEvents').textContent = S.events;
+  E('statArtists').textContent = S.artists.size ? String(S.artists.size) : '—';
+}
+function updateMEChip() {
+  const d = DEPTS[S.dept] || { color: '#8a8f98', emoji: '' };
+  E('meDot').style.background = d.color;
+  E('meNick').textContent = S.nick || '…';
+  E('meDept').textContent = S.dept;
+  E('meDept').style.background = d.color + '26';
+  E('meDept').style.color = d.color;
+  E('meChip').classList.remove('hidden');
+}
+
+/* ══════════ stamp cooldown bar (pixels are now free-form) ══════════ */
+function tickCooldownBar() {
+  const now = performance.now();
+  const remS = Math.max(0, S.cdStamp - now);
+  const wrap = E('cdWrap');
+  if (!S.demo && remS > 0 && S.stampArm) {
+    wrap.style.display = '';
+    const frac = remS / S.cdMs.stamp;
+    E('cdBar').style.transform = `scaleX(${(1 - Math.max(0, Math.min(1, frac))).toFixed(3)})`;
+    E('cdText').textContent = `next stamp in ${(remS / 1000).toFixed(1)}s`;
+  } else { wrap.style.display = 'none'; }
+  // live-disable stamp buttons during stamp cooldown
+  if (S.stamps) document.querySelectorAll('.stamp-btn').forEach(btn => { btn.disabled = !S.demo && remS > 0; });
+}
+
+/* ══════════ palette & stamps ui ══════════ */
+function pickColor(i) {
+  S.color = i; S.stampArm = null;
+  E('stampHint').classList.add('hidden');
+  buildPaletteUI(); buildStampUI();
+}
+function buildPaletteUI() {
+  const wrap = E('palette'); wrap.innerHTML = '';
+  S.palette.forEach((hex, i) => {
+    if (hex !== undefined && !S.rgb[i]) S.rgb[i] = hexRGB(hex);
+    const b = document.createElement('button');
+    b.className = 'sw w-full aspect-square';
+    b.style.background = hex;
+    if (i === S.color) b.classList.add('sel');
+    if (i < 10) { b.classList.add('kbd'); b.dataset.k = String((i + 1) % 10); }
+    b.title = hex;
+    b.onclick = () => { pickColor(i); SFX.pick(); };
+    wrap.appendChild(b);
+  });
+}
+function stampPreview(rows) {
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = 15;
+  cv.style.width = cv.style.height = '30px';
+  const c = cv.getContext('2d');
+  for (let y = 0; y < 5; y++) for (let x = 0; x < 5; x++) {
+    const ch = rows[y][x];
+    if (ch !== '.') { c.fillStyle = S.palette[parseInt(ch, 16)]; c.fillRect(x * 3 + 1, y * 3 + 1, 3, 3); }
+  }
+  return cv;
+}
+function toggleStamp(name) {
+  S.stampArm = S.stampArm === name ? null : name;
+  E('stampHint').classList.toggle('hidden', !S.stampArm);
+  buildStampUI(); SFX.click();
+}
+function buildStampUI() {
+  const wrap = E('stamps'); wrap.innerHTML = '';
+  Object.keys(S.stamps || {}).forEach(name => {
+    const btn = document.createElement('button');
+    btn.className = 'stamp-btn p-1.5 flex flex-col items-center gap-1';
+    if (S.stampArm === name) btn.classList.add('sel');
+    btn.appendChild(stampPreview(S.stamps[name]));
+    const lbl = document.createElement('span');
+    lbl.className = 'text-[10px] text-slate-400';
+    lbl.textContent = STAMP_LABELS[name] || name;
+    btn.appendChild(lbl);
+    btn.title = '5x5 stamp · 10s cooldown';
+    btn.onclick = () => toggleStamp(name);
+    wrap.appendChild(btn);
+  });
+}
+
+/* ══════════ sharing pixels ══════════ */
+function sendPixel(x, y) {
+  if (!wsSend({ type: 'pixel', x, y, c: S.color })) return;   // no cooldown — draw continuously
+  S.pixels++;
+  SFX.paint();
+}
+function sendStamp(x, y) {
+  const now = performance.now();
+  if (!S.demo && now < S.cdStamp) { cooldownRefused('stamp'); return; }
+  if (!wsSend({ type: 'stamp', s: S.stampArm, x, y })) return;
+  S.cdStamp = now + S.cdMs.stamp;
+  S.stampArm = null;
+  E('stampHint').classList.add('hidden');
+  buildStampUI();
+  SFX.stamp();
+}
+function cooldownRefused(kind) {
+  SFX.error();
+  stage.classList.remove('shake'); void stage.offsetWidth; stage.classList.add('shake');
+  toast(kind === 'stamp' ? 'Stamp cooling down ⏳' : 'Not right now', 'error');
+}
+function applyServerCooldown(msg) {
+  if (msg.kind === 'stamp') S.cdStamp = performance.now() + (msg.wait || 0) * 1000;
+  // pixels have no cooldown anymore — the server never sends one
+}
+
+/* ══════════ panning / zooming / painting ══════════ */
+let drag = null;
+function placeAction(e) {
+  if (!S.joined || !S.ws) return;
+  const r = stage.getBoundingClientRect();
+  const [wx, wy] = s2w(e.clientX - r.left, e.clientY - r.top);
+  const x = Math.floor(wx), y = Math.floor(wy);
+  if (x < 0 || y < 0 || x >= 128 || y >= 128) return;
+  if (S.stampArm) sendStamp(x, y); else sendPixel(x, y);
+}
+function zoomAt(sx, sy, f) {
+  const ns = Math.min(160, Math.max(1.2, view.s * f));
+  const k = ns / view.s;
+  view.x = sx - (sx - view.x) * k;
+  view.y = sy - (sy - view.y) * k;
+  view.s = ns;
+  hudZoom();
+}
+
+canvas.addEventListener('pointerdown', e => {
+  if (e.button !== 0) return;
+  e.preventDefault();
+  ensureAudio();
+  drag = { sx: e.clientX, sy: e.clientY, ox: view.x, oy: view.y, moved: false };
+  canvas.setPointerCapture?.(e.pointerId);
+});
+canvas.addEventListener('pointermove', e => {
+  const r = stage.getBoundingClientRect();
+  const sx = e.clientX - r.left, sy = e.clientY - r.top;
+  const [wx, wy] = s2w(sx, sy);
+  S.ghost = { x: wx, y: wy };
+  const ix = Math.floor(wx), iy = Math.floor(wy);
+  E('coordHud').textContent = (ix >= 0 && iy >= 0 && ix < 128 && iy < 128) ? `${ix},${iy}` : '—, —';
+  updateTooltip(sx, sy, wx, wy);
+  if (drag) {
+    const dx = e.clientX - drag.sx, dy = e.clientY - drag.sy;
+    if (!drag.moved && Math.hypot(dx, dy) > 6) { drag.moved = true; stage.classList.add('dragging'); S.ghost = null; }
+    if (drag.moved) { view.x = drag.ox + dx; view.y = drag.oy + dy; return; }
+  } else maybeSendCursor(wx, wy);
+});
+canvas.addEventListener('pointerup', e => {
+  stage.classList.remove('dragging');
+  if (drag && !drag.moved) placeAction(e);
+  drag = null;
+});
+canvas.addEventListener('dblclick', e => {
+  const r = stage.getBoundingClientRect();
+  zoomAt(e.clientX - r.left, e.clientY - r.top, 1.8);
+});
+stage.addEventListener('pointerleave', () => { maybeSendCursor(-1, -1); });
+stage.addEventListener('wheel', e => {
+  e.preventDefault();
+  const r = stage.getBoundingClientRect();
+  zoomAt(e.clientX - r.left, e.clientY - r.top, e.deltaY < 0 ? 1.15 : 1 / 1.15);
+}, { passive: false });
+function paletteIndexOfCell(x, y) {           // eyedrop helper: scan the offscreen buffer
+  if (x < 0 || y < 0 || x >= 128 || y >= 128) return -1;
+  const o = (y * 128 + x) * 4, d = bufImg.data;
+  if (d[o + 3] === 0) return -1;
+  for (let i = 0; i < S.rgb.length; i++) {
+    const c = S.rgb[i];
+    if (d[o] === c[0] && d[o + 1] === c[1] && d[o + 2] === c[2]) return i;
+  }
+  return -1;
+}
+stage.addEventListener('contextmenu', e => {
+  e.preventDefault();
+  const r = stage.getBoundingClientRect();
+  const [wx, wy] = s2w(e.clientX - r.left, e.clientY - r.top);
+  const idx = paletteIndexOfCell(Math.floor(wx), Math.floor(wy));
+  if (idx >= 0) { pickColor(idx); SFX.pick(); }   // eyedrop 🎨
+});
+function maybeSendCursor(wx, wy) {
+  if (!S.joined || !S.ws || S.ws.readyState !== 1) return;
+  const leave = wx < 0 || wy < 0 || wx >= 128 || wy >= 128;
+  wsSend({ type: 'cursor', x: leave ? null : +(wx.toFixed(2)), y: leave ? null : +(wy.toFixed(2)) });
+}
+
+/* ══════════ tooltip ══════════ */
+let tipCell = '';
+function relTime(t) {
+  if (!t) return 'just now';
+  const s = Math.max(0, Math.floor(Date.now() / 1000 - t));
+  if (s < 5) return 'just now';
+  if (s < 60) return s + 's ago';
+  if (s < 3600) return Math.floor(s / 60) + 'm ago';
+  if (s < 86400) return Math.floor(s / 3600) + 'h ago';
+  return Math.floor(s / 86400) + 'd ago';
+}
+function renderTip(cx, cy) {
+  const tip = E('tip');
+  const a = S.attrs.get(cx + ',' + cy);
+  tip.innerHTML = '';
+  if (!a) {
+    tip.style.display = '';
+    tip.appendChild(document.createTextNode('Empty pixel — take the shot!'));
+    return;
+  }
+  const d = DEPTS[a.d] || { color: '#8a8f98', emoji: '' };
+  const sw = document.createElement('span');
+  sw.className = 'swatch';
+  sw.style.background = S.palette[0];
+  tip.appendChild(sw);
+  tip.appendChild(document.createTextNode('@' + a.a + ' [' + a.d + ']'));
+  const line2 = document.createElement('div');
+  line2.className = 'text-slate-500';
+  line2.textContent = 'Placed ' + relTime(a.t) + ' · ' + new Date(a.t * 1000).toLocaleString();
+  tip.appendChild(line2);
+  tip.style.display = '';
+}
+function updateTooltip(sx, sy, wx, wy) {
+  const tip = E('tip');
+  if (!S.joined || wx < 0 || wy < 0 || wx >= 128 || wy >= 128) { tip.style.display = 'none'; tipCell = ''; return; }
+  const cx = Math.floor(wx), cy = Math.floor(wy);
+  const key = cx + ',' + cy;
+  if (key !== tipCell) { tipCell = key; renderTip(cx, cy); }
+  tip.style.left = (sx + 18 + 240 > viewW ? sx - 256 : sx + 18) + 'px';
+  tip.style.top = Math.min(viewH - 70, sy + 20) + 'px';
+}
+
+/* ══════════ audio (Web Audio retro sfx) ══════════ */
+let AC = null, master = null;
+function ensureAudio() {
+  if (AC) { if (AC.state === 'suspended') AC.resume(); return; }
+  try {
+    AC = new (window.AudioContext || window.webkitAudioContext)();
+    master = AC.createGain();
+    master.gain.value = S.muted ? 0 : 0.55;
+    master.connect(AC.destination);
+  } catch { AC = null; }
+}
+function beep(freq, dur, type = 'square', slideTo = 0, vol = 0.45) {
+  if (!AC || S.muted) return;
+  const t0 = AC.currentTime;
+  const osc = AC.createOscillator();
+  const g = AC.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(freq, t0);
+  if (slideTo) osc.frequency.exponentialRampToValueAtTime(Math.max(40, slideTo), t0 + dur);
+  g.gain.setValueAtTime(0.0001, t0);
+  g.gain.exponentialRampToValueAtTime(vol, t0 + 0.008);
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  osc.connect(g); g.connect(master);
+  osc.start(t0); osc.stop(t0 + dur + 0.02);
+}
+const SFX = {
+  click: () => beep(660, .06, 'square', 880, .35),
+  paint: () => { beep(560, .05, 'square', 920, .5); beep(1200, .04, 'sine', 1650, .25); },
+  pick: () => beep(430, .05, 'square', 520, .4),
+  error: () => beep(150, .16, 'sawtooth', 90, .3),
+  stamp: () => { beep(300,.06,'square',440); setTimeout(()=>beep(440,.06,'square',600),64); setTimeout(()=>beep(620,.08,'square',900),128); },
+  toast: () => beep(1000, .05, 'sine', 1150, .3),
+  join: () => beep(880, .1, 'triangle', 1250, .3),
+  react: () => beep(520, .08, 'triangle', 780, .35),
+  say: () => beep(720, .05, 'sine', 900, .3),
+  vote: () => beep(380, .05, 'square', 520, .35),
+};
+function toggleMute() {
+  S.muted = !S.muted;
+  localStorage.setItem('pc_muted', S.muted ? '1' : '0');
+  if (master) master.gain.value = S.muted ? 0 : 0.55;
+  E('btnMute').textContent = S.muted ? '🔇' : '🔊';
+  toast(S.muted ? 'Sound muted 🔇' : 'Sound on 🔊', 'info');
+}
+E('btnMute').onclick = toggleMute;
+E('btnMute').textContent = S.muted ? '🔇' : '🔊';
+
+/* ══════════ daily prompt banner ══════════ */
+const PROMPT_FALLBACK = ['Friday Lunch Cravings','Build a Tiny City','Office Mascot Battle','Pixel Your Dream Desk','The Company Flag','Retro Video Game Level','Draw Your Favorite Bug','Monument of Productivity','Whiteboard Gone Wild','Team Coffee Ratings','Easter Egg Hunt Floor','Pixel Art Your Dream Vacation'];
+const PROMPT_EMOJI = { 'Friday Lunch Cravings': '🍕', 'Build a Tiny City': '🏙', 'Office Mascot Battle': '🦆', 'Retro Video Game Level': '🕹' };
+
+async function loadPrompts() {
+  try {
+    const res = await fetch('/api/prompts');
+    const data = await res.json();
+    S.prompts = (data && data.prompts) || [];
+  } catch { S.prompts = []; }
+  if (!S.prompts.length) S.prompts = PROMPT_FALLBACK.slice();
+  S.promptIdx = S.prompts.length - 1;
+  rotateBanner(1);
+  setInterval(rotateBanner, 15000);
+}
+function rotateBanner(step = 1) {
+  if (!S.prompts.length) return;
+  S.promptIdx = (S.promptIdx + step + S.prompts.length) % S.prompts.length;
+  const p = S.prompts[S.promptIdx];
+  const em = E('promptEmoji'), tx = E('promptText');
+  em.classList.add('prompt-swap'); tx.classList.add('prompt-swap');
+  setTimeout(() => {
+    em.textContent = PROMPT_EMOJI[p] || '🎨';
+    tx.textContent = p;
+    em.classList.remove('prompt-swap'); tx.classList.remove('prompt-swap');
+  }, 460);
+  E('promptDots').textContent = (S.promptIdx + 1) + '/' + S.prompts.length;
+}
+
+/* ══════════ download PNG (8x crisp) ══════════ */
+function downloadPNG() {
+  const out = document.createElement('canvas');
+  out.width = out.height = 1024;
+  const c = out.getContext('2d');
+  c.imageSmoothingEnabled = false;
+  c.fillStyle = '#0a0d16';
+  c.fillRect(0, 0, 1024, 1024);
+  bufCtx.putImageData(bufImg, 0, 0);
+  c.drawImage(buf, 0, 0, 1024, 1024);
+  const a = document.createElement('a');
+  a.download = 'pixel-office-canvas-' + new Date().toISOString().slice(0, 10) + '.png';
+  a.href = out.toDataURL('image/png');
+  a.click();
+  toast('PNG export downloaded (1024×1024 crisp) 💾', 'ok');
+  SFX.click();
+}
+E('btnDownload').onclick = downloadPNG;
+
+/* ══════════ time-lapse replay ══════════ */
+const rpCanvas = E('replayCanvas');
+const rpCtx = rpCanvas.getContext('2d');
+const R = { events: null, total: 0, idx: 0, playing: false, speed: 2, acc: 0, lastTs: 0, open: false };
+
+function replayBlank() { rpCtx.fillStyle = '#0b0f18'; rpCtx.fillRect(0, 0, 512, 512); }
+function applyReplay(ev) { rpCtx.fillStyle = S.palette[ev.color]; rpCtx.fillRect(ev.x * 4, ev.y * 4, 4, 4); }
+async function openReplay() {
+  if (R && R.events === null) {
+    E('replayLabel').textContent = 'Loading history…';
+    let events = [], total = 0;
+    try {
+      const res = await fetch('/api/history?limit=50000');
+      const data = await res.json();
+      events = (data && data.events) || [];
+      total = (data && data.count) || events.length;
+    } catch (err) {
+      toast('Could not load history: ' + err.message, 'error');
+    }
+    R.events = events; R.total = total;
+    E('replayCanvas').width = 512;
+  }
+  R.open = true;
+  R.idx = 0; R.acc = 0; R.lastTs = 0; R.playing = true;
+  E('replayModal').style.display = '';
+  replayBlank();
+  SFX.click();
+  requestAnimationFrame(replayTick);
+}
+function closeReplay() { R.open = false; R.lastTs = 0; E('replayModal').style.display = 'none'; }
+function replayTick(ts) {
+  if (!R.open) return;
+  const dt = R.lastTs ? Math.min(50, ts - R.lastTs) : 16;
+  R.lastTs = ts;
+  if (R.playing && R.events && R.events.length) {
+    let budget = R.acc + (dt / 1000) * 24 * R.speed;
+    while (budget >= 1 && R.idx < R.events.length) { applyReplay(R.events[R.idx]); R.idx++; budget--; }
+    R.acc = R.events.length === R.idx ? 0 : budget;
+  }
+  E('replayProgress').value = R.events && R.events.length ? Math.round((R.idx / R.events.length) * 1000) : 1000;
+  const done = R.events && R.events.length && R.idx >= R.events.length;
+  if (done) R.playing = false;
+  E('replayPlay').textContent = R.playing ? '⏸' : '▶';
+  E('replayLabel').textContent = done ? 'Caught up to live ✨' :
+    !R.events || !R.events.length ? 'No history yet — empty canvas!' :
+    `event ${R.idx.toLocaleString()} / ${R.events.length.toLocaleString()}`;
+  const cur = R.events && R.events[Math.min(R.idx, R.events.length - 1)];
+  E('replayClock').textContent = done ? 'now' : (cur ? new Date(cur.t * 1000).toLocaleString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '');
+  requestAnimationFrame(replayTick);
+}
+E('btnReplay').onclick = openReplay;
+E('replayClose').onclick = closeReplay;
+E('replayPlay').onclick = () => {
+  if (R.idx >= (R.events ? R.events.length : 0)) return;
+  R.playing = !R.playing;
+};
+E('replayRestart').onclick = () => { R.idx = 0; R.acc = 0; replayBlank(); R.playing = true; };
+E('replaySpeed').onchange = (e) => { R.speed = parseFloat(e.target.value) || 2; };
+E('replayProgress').addEventListener('input', e => {
+  if (!R.events || !R.events.length) return;
+  R.playing = false;
+  const target = Math.round((e.target.value / 1000) * R.events.length);
+  replayBlank();
+  for (let i = 0; i < target; i++) applyReplay(R.events[i]);
+  R.idx = target;
+});
+
+/* ══════════ zoom buttons ══════════ */
+E('zoomIn').onclick = () => zoomAt(viewW / 2, viewH / 2, 1.3);
+E('zoomOut').onclick = () => zoomAt(viewW / 2, viewH / 2, 1 / 1.3);
+E('zoomFit').onclick = fitView;
+
+/* ══════════ keyboard shortcuts ══════════ */
+window.addEventListener('keydown', e => {
+  if (['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName)) return;
+  if (/^[0-9]$/.test(e.key)) {
+    const idx = e.key === '0' ? 9 : parseInt(e.key, 10) - 1;
+    if (idx >= 0 && idx < S.palette.length) { pickColor(idx); SFX.pick(); }
+  }
+  if (e.key === '+' || e.key === '=') zoomAt(viewW / 2, viewH / 2, 1.3);
+  if (e.key === '-') zoomAt(viewW / 2, viewH / 2, 1 / 1.3);
+  if (e.key === 'Enter') toggleChat(true);
+  if (e.key === 'f' || e.key === 'F') fitView();
+  if (e.key === 'e' || e.key === 'E') { editMe(); }
+});
+
+/* ══════════ entry modal ══════════ */
+const ADJ = ['Turbo','Pixel','Spicy','Midnight','Frosted','Dusty','Glowing','Bubbly','Jumbo','Quantum','Sneaky','Mellow','Funky','Neon'];
+const NOUN = ['Panda','Rocket','Penguin','Coffee','Otter','Bee','Cat','Mango','Fox','Duck','Snail','Moon','Fish','Pixie'];
+function nickRandom() { return ADJ[Math.random() * ADJ.length | 0] + ' ' + NOUN[Math.random() * NOUN.length | 0]; }
+function buildDeptGrid() {
+  const wrap = E('deptGrid'); wrap.innerHTML = '';
+  Object.keys(DEPTS).forEach(d => {
+    const b = document.createElement('button');
+    b.className = 'dept-btn rounded-xl py-2 text-[11.5px] font-semibold tracking-wide';
+    b.style.color = DEPTS[d].color;
+    b.textContent = DEPTS[d].emoji + ' ' + d;
+    if (d === S.dept) b.classList.add('sel');
+    b.onclick = () => { S.dept = d; buildDeptGrid(); SFX.pick(); };
+    wrap.appendChild(b);
+  });
+}
+function showEntry() {
+  E('joinBtn').textContent = (S.joined && S.ws) ? 'Update Handle' : 'Start Painting';
+  if (!E('nickInput').value) E('nickInput').value = nickRandom();
+  buildDeptGrid();
+  if (S.demo) E('demoBadge').classList.remove('hidden');
+  E('entryModal').style.display = '';
+}
+function sanitizeNick(raw) { return raw.replace(/[<>"'`\\]/g, '').replace(/\s+/g, ' ').trim().slice(0, 20); }
+function doJoin(update) {
+  S.nick = sanitizeNick(E('nickInput').value) || nickRandom();
+  S.joined = true;
+  E('entryModal').style.display = 'none';
+  updateMEChip();
+  if (update && S.ws && S.ws.readyState === 1) {
+    wsSend({ type: 'rename', nickname: S.nick, dept: S.dept });
+    toast('Handle updated: @' + S.nick + ' ' + (DEPTS[S.dept] || { emoji: '' }).emoji, 'ok');
+  } else {
+    connect();
+    SFX.join();
+    toast('Welcome, @' + S.nick + ' — drop your first pixel! 🎨', 'ok');
+  }
+}
+function editMe() {
+  E('joinBtn').textContent = 'Update Handle';
+  E('nickInput').value = S.nick || '';
+  showEntry();
+}
+E('editMe').onclick = editMe;
+E('diceBtn').onclick = () => { E('nickInput').value = nickRandom(); SFX.pick(); };
+const updateOnly = () => !!(S.joined && S.ws && S.ws.readyState === 1);
+E('joinBtn').onclick = () => doJoin(updateOnly());
+E('nickInput').addEventListener('keydown', e => { if (e.key === 'Enter') doJoin(updateOnly()); });
+
+/* ══════════ boot ══════════ */
+function boot() {
+  resizeCanvas();
+  fitView();
+  buildPaletteUI();
+  loadPrompts();
+  showEntry();
+  requestAnimationFrame(frame);
+  setInterval(tickCooldownBar, 100);
+  setInterval(() => {
+    if (S.joined && tipCell) { const [cx, cy] = tipCell.split(',').map(Number); renderTip(cx, cy); } // fresh "10s ago"
+  }, 500);
+  window.addEventListener('resize', () => {
+    const [wcx, wcy] = s2w(viewW / 2, viewH / 2);
+    resizeCanvas();
+    view.x = viewW / 2 - wcx * view.s;
+    view.y = viewH / 2 - wcy * view.s;
+  });
+  document.addEventListener('pointerdown', ensureAudio, { once: true }); // respect autoplay policy
+}
+boot();
+</script>
+</body>
+</html>
