@@ -9,10 +9,10 @@ Canvas state auto-saves to canvas_state.json so it survives restarts.
 
 Run:
     pip install -r requirements.txt
-    uvicorn main:app --host 0.0.0.0 --port 8000
+    PIXEL_ADMIN_KEY=<something-secret> uvicorn main:app --host 0.0.0.0 --port 8000
 
 Admin reset:
-    curl -X POST "http://localhost:8000/api/reset?key=hackathon123"
+    curl -X POST "http://localhost:8000/api/reset?key=$PIXEL_ADMIN_KEY"
 """
 
 from __future__ import annotations
@@ -64,8 +64,8 @@ HISTORY_LIMIT = 30_000
 MAX_MESSAGE_LEN = 2_048
 FLUSH_INTERVAL = 0.05         # broadcast batch cadence (20 frames/sec)
 
-# Override the default key with: PIXEL_ADMIN_KEY=<something> uvicorn main:app ...
-ADMIN_KEY = os.environ.get("PIXEL_ADMIN_KEY", "hackathon123")
+# Required: the server does not start without PIXEL_ADMIN_KEY.
+ADMIN_KEY = os.environ["PIXEL_ADMIN_KEY"]
 
 PALETTE: List[str] = [
     "#0f0f12",  #  0 ink black

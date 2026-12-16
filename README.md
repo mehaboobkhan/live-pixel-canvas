@@ -7,7 +7,7 @@ backend, single-file vanilla JS frontend (no build tools), dark mode by default.
 
 ```bash
 pip install -r requirements.txt
-uvicorn main:app --host 0.0.0.0 --port 8000
+PIXEL_ADMIN_KEY=<something-secret> uvicorn main:app --host 0.0.0.0 --port 8000
 ```
 
 Then open http://localhost:8000
@@ -45,15 +45,12 @@ Then open http://localhost:8000
 ## Admin
 
 ```bash
-curl -X POST "http://localhost:8000/api/reset?key=hackathon123"
+curl -X POST "http://localhost:8000/api/reset?key=$PIXEL_ADMIN_KEY"
 ```
 
 The reset clears the canvas, event history, all polls and the notice board
 (broadcast as live `polls_state` / `notices_update` frames). The breakroom chat
 history is intentionally kept so conversations survive a canvas wipe.
 
-The `demo=true` flag and the admin key can also be overridden with env vars:
-
-```bash
-PIXEL_ADMIN_KEY=s3cret uvicorn main:app --port 8000   # very secret ;)
-```
+The admin key is required: set `PIXEL_ADMIN_KEY` before starting the server, which does
+not start without it.
